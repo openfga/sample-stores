@@ -48,7 +48,7 @@ tests:
   # Slack channel and post a message there.
   # This is sent by the Intent engine as contextual tuples
 
-  - name: test
+  - name: grants are specific to the agent and arguments
     tuples:
       - user: agent:triage-bot
         relation: caller
@@ -69,6 +69,26 @@ tests:
             expression: "query == 'product-announcements'"
             parameters:
               query: string
+
+    # List the complete set of callable tools for the same inputs and each agent.
+    list_objects:
+      - user: agent:triage-bot
+        type: tool
+        context:
+          query: "product-announcements"
+          channel_name: "#product-announcements"
+        assertions:
+          can_call:
+            - tool:acme_slack_search_channels
+            - tool:acme_slack_send_message
+
+      - user: agent:assistant
+        type: tool
+        context:
+          query: "product-announcements"
+          channel_name: "#product-announcements"
+        assertions:
+          can_call: []
 
     check:
       - user: agent:triage-bot
@@ -102,4 +122,60 @@ tests:
       - user: agent:triage-bot
         object: tool:acme_slack_schedule_message
         assertions:
+          can_call: false
+
+      # Both agents belong to Acme. Only triage-bot has the caller grants.
+      - user: agent:assistant
+        object: tool:acme_slack_search_channels
+        context:
+          query: "product-announcements"
+        assertions:
+          can_call: false
+
+      - user: agent:assistant
+        object: tool:acme_slack_send_message
+        context:
+          channel_name: "#product-announcements"
+        assertions:
+          can_call: false
+
+  - name: triage-bot cannot search or send without grants
+    check:
+      - user: agent:triage-bot
+        object: tool:acme_slack_search_channels
+        context:
+          query: "product-announcements"
+        assertions:
+          can_call: false
+
+      - user: agent:triage-bot
+        object: tool:acme_slack_send_message
+        context:
+          channel_name: "#product-announcements"
+        assertions:
+          can_call: false
+
+  - name: can_call requires membership in the tool's organization
+    tuples:
+      - user: agent:external
+        relation: agent
+        object: organization:globex
+
+      - user: agent:external
+        relation: caller
+        object: tool:acme_slack_send_message
+        condition:
+          name: $expression
+          context:
+            expression: "channel_name == '#product-announcements'"
+            parameters:
+              channel_name: string
+
+    check:
+      - user: agent:external
+        object: tool:acme_slack_send_message
+        context:
+          channel_name: "#product-announcements"
+        assertions:
+          caller: true
           can_call: false
